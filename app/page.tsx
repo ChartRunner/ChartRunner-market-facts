@@ -398,7 +398,7 @@ export default function Page() {
       <footer>
         <Attribution />
         <p className="muted">
-          Funding of Phoenix from Phoenix&apos;s public API. © {year} ChartRunner · MIT. Not financial advice.
+          Funding of Phoenix from Phoenix&apos;s public API, of Hyperliquid from Hyperliquid&apos;s public info API. © {year} ChartRunner · MIT. Not financial advice.
         </p>
       </footer>
     </main>

@@ -379,7 +379,7 @@ export default function Page() {
         market-facts <span className="muted">· every number with its source and time</span>
       </h1>
       <p className="lead">
-        A data layer for ChartRunner, a gamified trading app on Solana. Hover any number for its source, its own timestamp and any assumption. A dash means
+        A data layer for ChartRunner, a gamified trading app on Solana. Hover any market figure for its source, its own timestamp and any assumption. A dash means
         the source had no value; the reason is on hover. Real money is off: this page reads data and trades nothing.
       </p>
       <div className="grid">

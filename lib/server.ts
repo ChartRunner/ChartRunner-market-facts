@@ -6,6 +6,7 @@ import {
   type TokenRiskFacts,
   type TopTrader,
   type Agreement,
+  type CgEndpoints,
   aprFact,
   cgEndpoints,
   compareNumbers,
@@ -54,12 +55,13 @@ export class SourceError extends Error {
 }
 
 export interface Deps {
-  env?: { COINGECKO_API_KEY?: string | undefined; COINGECKO_KEY_TYPE?: string | undefined };
+  env?: { COINGECKO_API_KEY?: string | undefined; COINGECKO_KEY_TYPE?: string | undefined; MARKET_FACTS_KEYLESS?: string | undefined };
   fetchImpl?: typeof fetch;
   now?: () => number;
 }
 
-const envOf = (d: Deps) => d.env ?? { COINGECKO_API_KEY: process.env.COINGECKO_API_KEY, COINGECKO_KEY_TYPE: process.env.COINGECKO_KEY_TYPE };
+const envOf = (d: Deps) =>
+  d.env ?? { COINGECKO_API_KEY: process.env.COINGECKO_API_KEY, COINGECKO_KEY_TYPE: process.env.COINGECKO_KEY_TYPE, MARKET_FACTS_KEYLESS: process.env.MARKET_FACTS_KEYLESS };
 const fetchOf = (d: Deps) => d.fetchImpl ?? fetch;
 const nowOf = (d: Deps) => (d.now ?? Date.now)();
 
@@ -76,8 +78,32 @@ function admit(now: number): boolean {
   return true;
 }
 
+/**
+ * Calls made with the key, per server instance and UTC day. The key cannot be capped at CoinGecko, so the demo caps
+ * itself: past this many keyed calls the instance answers from the public endpoints until the next UTC day.
+ */
+export const KEYED_PER_DAY = 2_000;
+let keyedDay = { day: -1, used: 0 };
+const dayOf = (now: number) => Math.floor(now / 86_400_000);
+
+function keyedLeft(now: number): boolean {
+  if (keyedDay.day !== dayOf(now)) keyedDay = { day: dayOf(now), used: 0 };
+  return keyedDay.used < KEYED_PER_DAY;
+}
+
+/**
+ * The endpoints for the next call. Keyless (GeckoTerminal and the public CoinGecko API) when the emergency brake
+ * MARKET_FACTS_KEYLESS=1 is set or this instance has used its keyed calls for the day; otherwise the configured key.
+ */
+function endpoints(deps: Deps): CgEndpoints {
+  const env = envOf(deps);
+  if (env.MARKET_FACTS_KEYLESS?.trim() === "1" || !keyedLeft(nowOf(deps))) return cgEndpoints({});
+  return cgEndpoints(env);
+}
+
 async function getJson(deps: Deps, url: string, headers: Record<string, string>): Promise<unknown> {
   if (!admit(nowOf(deps))) throw new SourceError("busy", "upstream budget for this minute is used up");
+  if ("x-cg-pro-api-key" in headers || "x-cg-demo-api-key" in headers) keyedDay.used += 1;
   let res: Response;
   try {
     res = await fetchOf(deps)(url, { headers, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -94,9 +120,11 @@ async function getJson(deps: Deps, url: string, headers: Record<string, string>)
 }
 
 /** One flight per key and a short memory; a failure is never cached. */
+const memoClears: (() => void)[] = [];
 function memo<T>(ttlMs: number, max = 500) {
   const cache = new Map<string, { at: number; v: T }>();
   const flights = new Map<string, Promise<T>>();
+  memoClears.push(() => (cache.clear(), flights.clear()));
   return (key: string, now: number, load: () => Promise<T>): Promise<T> => {
     const hit = cache.get(key);
     if (hit && now - hit.at < ttlMs) return Promise.resolve(hit.v);
@@ -158,7 +186,7 @@ const exchangeMemo = memo<ReturnType<typeof parseExchangeTickers>>(60_000);
 const phoenixMemo = memo<Fact<FundingRate>>(60_000);
 
 function venueTickers(deps: Deps, id: string, name: string) {
-  const { api } = cgEndpoints(envOf(deps));
+  const { api } = endpoints(deps);
   return exchangeMemo(id, nowOf(deps), async () =>
     parseExchangeTickers(await getJson(deps, `${api.base}/derivatives/exchanges/${id}?include_tickers=unexpired`, api.headers), id, name),
   );
@@ -263,57 +291,68 @@ export async function fundingAcross(base: string, deps: Deps = {}): Promise<Fund
 // ---------------------------------------------------------------------------------------------------------------------
 // ③ Chain radar and token second opinion, ④ practice capacity
 
-const poolMemo = memo<PoolFacts[]>(60_000);
+const poolMemo = memo<PoolFacts[]>(120_000);
 export type PoolList = "trending" | "new";
 
 export function poolList(net: Net, list: PoolList, deps: Deps = {}): Promise<PoolFacts[]> {
   if (!NETS.includes(net)) return Promise.reject(new SourceError("not_found", "invalid network"));
-  const { mode, onchain } = cgEndpoints(envOf(deps));
+  const { mode, onchain } = endpoints(deps);
   const path = list === "trending" ? `/networks/${net}/trending_pools?page=1` : `/networks/${net}/new_pools?page=1`;
   return poolMemo(`${net}:${list}`, nowOf(deps), async () => parsePools(await getJson(deps, `${onchain.base}${path}`, onchain.headers), net, onchainSource(mode)));
 }
 
-const megaMemo = memo<PoolFacts[]>(60_000);
+const megaMemo = memo<PoolFacts[]>(120_000);
 
 /** All chains in one call (paid plan): pools sorted by 1 h activity with at least $10K liquidity. Null without a paid key. */
 export function megafilter(nets: readonly Net[], deps: Deps = {}): Promise<PoolFacts[] | null> {
-  const ep = cgEndpoints(envOf(deps));
+  const ep = endpoints(deps);
   if (!hasProOnchain(ep)) return Promise.resolve(null);
   const ok = nets.filter((n) => NETS.includes(n));
   const q = new URLSearchParams({ networks: ok.join(","), sort: "h1_trending", reserve_in_usd_min: "10000", page: "1" });
   return megaMemo(ok.join(","), nowOf(deps), async () => parseMegafilter(await getJson(deps, `${ep.onchain.base}/pools/megafilter?${q}`, ep.onchain.headers)));
 }
 
-const tokenMemo = memo<TokenRiskFacts>(5 * 60_000);
-/** Tokens the source does not know, remembered 10 minutes: made-up addresses cost one call each, once. */
-const unknownKeys = new Map<string, number>();
-
-export async function tokenFacts(net: Net, address: string, deps: Deps = {}): Promise<TokenRiskFacts> {
-  if (!NETS.includes(net) || !ADDRESS.test(address)) throw new SourceError("not_found", "invalid token");
-  const key = `${net}:${address}`;
-  const seen = unknownKeys.get(key);
-  if (seen !== undefined && nowOf(deps) - seen < 10 * 60_000) throw new SourceError("not_found", "token not known to the data source");
-  const { mode, onchain } = cgEndpoints(envOf(deps));
-  return tokenMemo(key, nowOf(deps), async () => {
-    try {
-      return parseTokenInfo(await getJson(deps, `${onchain.base}/networks/${net}/tokens/${address}/info`, onchain.headers), onchainSource(mode));
-    } catch (e) {
-      if (e instanceof SourceError && e.kind === "not_found") {
-        if (unknownKeys.size > 5_000) unknownKeys.clear();
-        unknownKeys.set(key, nowOf(deps));
-      }
-      throw e;
-    }
-  });
+/**
+ * A pool the radar currently lists (trending, new or the cross-chain list). Second opinion, top traders and practice
+ * capacity answer only for these: a request with a made-up address costs no upstream call, so the number of keyed
+ * calls is bounded by the lists themselves (7 chains × 2 lists × 20 pools plus 20), not by what a caller sends.
+ */
+export async function listedPool(net: Net, pool: string, deps: Deps = {}): Promise<PoolFacts> {
+  if (!NETS.includes(net) || !ADDRESS.test(pool)) throw new SourceError("not_found", "invalid pool");
+  const lists = await Promise.allSettled([poolList(net, "trending", deps), poolList(net, "new", deps), megafilter(NETS, deps)]);
+  for (const l of lists) {
+    if (l.status !== "fulfilled" || !l.value) continue;
+    const hit = l.value.find((p) => p.network === net && p.address === pool);
+    if (hit) return hit;
+  }
+  // A list that failed may hold the pool: say what failed instead of "not listed".
+  const failed = lists.find((l): l is PromiseRejectedResult => l.status === "rejected");
+  if (failed) throw failed.reason;
+  throw new SourceError("not_found", "pool is not in the current radar lists");
 }
 
-const tradersMemo = memo<Fact<TopTrader[]>>(5 * 60_000);
+const tokenMemo = memo<TokenRiskFacts>(15 * 60_000);
 
-/** Top traders of a token (paid plan, beta: tokens created after 1 Sep 2023 only). */
-export async function topTraders(net: Net, address: string, deps: Deps = {}): Promise<Fact<TopTrader[]>> {
-  if (!NETS.includes(net) || !ADDRESS.test(address)) throw new SourceError("not_found", "invalid token");
-  const ep = cgEndpoints(envOf(deps));
+/** Second opinion on the base token of a listed pool. */
+export async function tokenFacts(net: Net, pool: string, deps: Deps = {}): Promise<TokenRiskFacts> {
+  const p = await listedPool(net, pool, deps);
+  const address = p.baseToken;
+  if (!address || !ADDRESS.test(address)) throw new SourceError("not_found", "the source sent no base token for this pool");
+  const { mode, onchain } = endpoints(deps);
+  return tokenMemo(`${net}:${address}`, nowOf(deps), async () =>
+    parseTokenInfo(await getJson(deps, `${onchain.base}/networks/${net}/tokens/${address}/info`, onchain.headers), onchainSource(mode)),
+  );
+}
+
+const tradersMemo = memo<Fact<TopTrader[]>>(15 * 60_000);
+
+/** Top traders of a listed pool's base token (paid plan, beta: tokens created after 1 Sep 2023 only). */
+export async function topTraders(net: Net, pool: string, deps: Deps = {}): Promise<Fact<TopTrader[]>> {
+  const ep = endpoints(deps);
   if (!hasProOnchain(ep)) return missing("coingecko", "needs a paid CoinGecko plan");
+  const p = await listedPool(net, pool, deps);
+  const address = p.baseToken;
+  if (!address || !ADDRESS.test(address)) return missing("coingecko", "the source sent no base token for this pool");
   return tradersMemo(`${net}:${address}`, nowOf(deps), async () => {
     try {
       return parseTopTraders(await getJson(deps, `${ep.onchain.base}/networks/${net}/tokens/${address}/top_traders?traders=10&sort=realized_pnl_usd_desc`, ep.onchain.headers));
@@ -324,38 +363,25 @@ export async function topTraders(net: Net, address: string, deps: Deps = {}): Pr
   });
 }
 
-const onePoolMemo = memo<PoolFacts | null>(60_000);
-
 export interface PracticeCapacity {
   capacityUsd: Fact<number>;
   liquidityUsd: Fact<number>;
   volume24hUsd: Fact<number>;
 }
 
-/** Practice capacity of one pool: 1 % of liquidity, else 1 % of 24 h volume, else no fill (src/practice.ts). */
+/** Practice capacity of a listed pool from the list's own liquidity and volume: no extra upstream call (src/practice.ts). */
 export async function practiceCapacity(net: Net, pool: string, deps: Deps = {}): Promise<PracticeCapacity> {
-  if (!NETS.includes(net) || !ADDRESS.test(pool)) throw new SourceError("not_found", "invalid pool");
-  const { mode, onchain } = cgEndpoints(envOf(deps));
-  const p = await onePoolMemo(`${net}:${pool}`, nowOf(deps), async () => {
-    try {
-      const j = (await getJson(deps, `${onchain.base}/networks/${net}/pools/${pool}`, onchain.headers)) as { data?: unknown };
-      return parsePools({ data: j?.data ? [j.data] : [] }, net, onchainSource(mode))[0] ?? null;
-    } catch (e) {
-      // An unknown pool is remembered like an empty answer (60 s): a made-up address costs one call, not one per request.
-      if (e instanceof SourceError && e.kind === "not_found") return null;
-      throw e;
-    }
-  });
-  const liq = p?.liquidityUsd ?? missing(onchainSource(mode), "pool not found");
-  const vol = p?.volume24hUsd ?? missing(onchainSource(mode), "pool not found");
-  return { capacityUsd: practiceCapacityUsd({ liquidityUsd: liq, volume24hUsd: vol }), liquidityUsd: liq, volume24hUsd: vol };
+  const p = await listedPool(net, pool, deps);
+  return { capacityUsd: practiceCapacityUsd({ liquidityUsd: p.liquidityUsd, volume24hUsd: p.volume24hUsd }), liquidityUsd: p.liquidityUsd, volume24hUsd: p.volume24hUsd };
 }
 
 export function cgMode(deps: Deps = {}): "keyless" | "demo" | "pro" {
-  return cgEndpoints(envOf(deps)).mode;
+  return endpoints(deps).mode;
 }
 
 /** Test hook: reset the per-minute budget. */
 export function resetBudgetForTests(): void {
   window = { start: 0, used: 0 };
+  keyedDay = { day: -1, used: 0 };
+  for (const c of memoClears) c();
 }

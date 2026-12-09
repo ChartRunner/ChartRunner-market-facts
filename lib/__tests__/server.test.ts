@@ -1,7 +1,7 @@
 // Server layer of the demo: fetch is faked with the S0 answers; no network.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FUNDING_VENUES, fundingAcross, practiceCapacity, resetBudgetForTests, topTraders } from "../server";
+import { FUNDING_VENUES, KEYED_PER_DAY, cgMode, fundingAcross, poolList, practiceCapacity, resetBudgetForTests, topTraders } from "../server";
 import { beforeEach } from "vitest";
 
 beforeEach(() => resetBudgetForTests());
@@ -57,18 +57,28 @@ describe("fundingAcross", () => {
   });
 });
 
+// A radar list (trending or new) holding the given pools, in GeckoTerminal's shape.
+const listOf = (net: string, ...pools: { address: string; reserve?: string; volume?: string; base?: string }[]) =>
+  json({
+    data: pools.map((p) => ({
+      id: `${net}_${p.address}`,
+      type: "pool",
+      attributes: { address: p.address, name: "TEST / WETH", reserve_in_usd: p.reserve ?? "250000", volume_usd: { h24: p.volume ?? "90000" } },
+      relationships: { base_token: { data: { id: `${net}_${p.base ?? "0x" + "e".repeat(40)}` } }, quote_token: { data: { id: `${net}_0x${"f".repeat(40)}` } }, dex: { data: { id: "uniswap" } } },
+    })),
+  });
+
 describe("practiceCapacity", () => {
-  it("1 % of the pool's liquidity, from GeckoTerminal", async () => {
-    const pool = (fx("gt_trending_base.json") as { data: unknown[] }).data[0];
-    const c = await practiceCapacity("robinhood", "0x1111111111111111111111111111111111111111", deps({ "/pools/0x1111": () => json({ data: pool }) }));
+  it("1 % of the listed pool's liquidity, from the radar list itself", async () => {
+    const pool = (fx("gt_trending_base.json") as { data: { attributes: { address: string } }[] }).data[0]!;
+    const c = await practiceCapacity("base", pool.attributes.address, deps({ "/trending_pools": () => json(fx("gt_trending_base.json")), "/new_pools": () => json({ data: [] }) }));
     expect(c.liquidityUsd.value).toBeGreaterThan(0);
     expect(c.capacityUsd.value).toBeCloseTo(c.liquidityUsd.value! * 0.01, 6);
   });
 
-  it("no pool: no capacity (no practice fill), with a reason", async () => {
-    const c = await practiceCapacity("robinhood", "0x2222222222222222222222222222222222222222", deps({ "/pools/0x2222": () => json({ data: null }) }));
-    expect(c.capacityUsd.value).toBeNull();
-    expect(c.capacityUsd.reason).toBeTruthy();
+  it("a pool the radar does not list: not found, no answer made up", async () => {
+    const d = deps({ "/trending_pools": () => listOf("base"), "/new_pools": () => listOf("base") });
+    await expect(practiceCapacity("base", `0x${"2".repeat(40)}`, d)).rejects.toThrow(/radar lists/);
   });
 });
 
@@ -82,7 +92,12 @@ describe("topTraders", () => {
   });
 
   it("with a paid key, CoinGecko's 404 for an old token reads as unsupported (S0: BONK)", async () => {
-    const f = await topTraders("solana", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", deps({ "/top_traders": () => json({ error: "Not found" }, 404) }, { COINGECKO_API_KEY: "test-key", COINGECKO_KEY_TYPE: "pro" }));
+    const pool = "0x" + "4".repeat(40);
+    const f = await topTraders(
+      "base",
+      pool,
+      deps({ "/top_traders": () => json({ error: "Not found" }, 404), "/trending_pools": () => listOf("base", { address: pool }), "/new_pools": () => listOf("base"), "/megafilter": () => json({ data: [] }) }, { COINGECKO_API_KEY: "test-key", COINGECKO_KEY_TYPE: "pro" }),
+    );
     expect(f.value).toBeNull();
     expect(f.reason).toMatch(/1 Sep 2023/);
   });
@@ -91,21 +106,50 @@ describe("topTraders", () => {
 describe("budget and key", () => {
   it("past 25 CoinGecko calls a minute the next call is refused before it is made", async () => {
     let calls = 0;
-    const d = { env: {}, now: () => 1_900_000_000_000, fetchImpl: (async () => ((calls += 1), json({ data: null }))) as unknown as typeof fetch };
-    for (let i = 0; i < 25; i++) await practiceCapacity("base", `0x${String(i).padStart(40, "a")}`, d);
-    await expect(practiceCapacity("base", `0x${"b".repeat(40)}`, d)).rejects.toThrow(/budget/);
+    const d = { env: {}, now: () => 1_900_000_000_000, fetchImpl: (async () => ((calls += 1), json({}, 500))) as unknown as typeof fetch };
+    let last: unknown;
+    for (let i = 0; i < 20; i++) await practiceCapacity("base", `0x${String(i).padStart(40, "a")}`, d).catch((e) => (last = e));
     expect(calls).toBe(25);
+    expect(String(last)).toMatch(/budget/);
   });
 
   it("the key travels in a header, never in the URL", async () => {
     const seen: { url: string; headers: Record<string, string> }[] = [];
     const d = {
       env: { COINGECKO_API_KEY: "test-key-123", COINGECKO_KEY_TYPE: "demo" },
-      fetchImpl: (async (u: RequestInfo | URL, init?: RequestInit) => (seen.push({ url: String(u), headers: (init?.headers ?? {}) as Record<string, string> }), json({ data: null }))) as unknown as typeof fetch,
+      fetchImpl: (async (u: RequestInfo | URL, init?: RequestInit) => (seen.push({ url: String(u), headers: (init?.headers ?? {}) as Record<string, string> }), json({ data: [] }))) as unknown as typeof fetch,
     };
-    await practiceCapacity("base", `0x${"c".repeat(40)}`, d);
-    expect(seen[0]!.url).not.toContain("test-key-123");
-    expect(seen[0]!.headers["x-cg-demo-api-key"]).toBe("test-key-123");
+    await practiceCapacity("base", `0x${"c".repeat(40)}`, d).catch(() => undefined);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const s of seen) {
+      expect(s.url).not.toContain("test-key-123");
+      expect(s.headers["x-cg-demo-api-key"]).toBe("test-key-123");
+    }
+  });
+
+  it("emergency brake MARKET_FACTS_KEYLESS=1: no key is sent, the public endpoints answer", async () => {
+    const seen: { url: string; headers: Record<string, string> }[] = [];
+    const d = {
+      env: { COINGECKO_API_KEY: "test-key-123", COINGECKO_KEY_TYPE: "pro", MARKET_FACTS_KEYLESS: "1" },
+      fetchImpl: (async (u: RequestInfo | URL, init?: RequestInit) => (seen.push({ url: String(u), headers: (init?.headers ?? {}) as Record<string, string> }), json({ data: [] }))) as unknown as typeof fetch,
+    };
+    expect(cgMode(d)).toBe("keyless");
+    await practiceCapacity("base", `0x${"c".repeat(40)}`, d).catch(() => undefined);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const s of seen) {
+      expect(s.url).not.toContain("pro-api.coingecko.com");
+      expect(JSON.stringify(s.headers)).not.toContain("test-key-123");
+    }
+  });
+
+  it("past the daily keyed cap the instance falls back to the public endpoints until the next UTC day", async () => {
+    let t = 23_149 * 86_400_000; // start of a UTC day
+    const d = { env: { COINGECKO_API_KEY: "k", COINGECKO_KEY_TYPE: "pro" }, now: () => (t += 3_000), fetchImpl: (async () => json({}, 500)) as unknown as typeof fetch };
+    expect(cgMode(d)).toBe("pro");
+    for (let i = 0; i < KEYED_PER_DAY; i++) await poolList("base", i % 2 ? "new" : "trending", d).catch(() => undefined);
+    expect(cgMode(d)).toBe("keyless");
+    t += 86_400_000;
+    expect(cgMode(d)).toBe("pro");
   });
 });
 
@@ -140,16 +184,16 @@ describe("review of 09.12.2026", () => {
   });
 
   it("a pool that holds nothing gets no practice fill, whatever its volume", async () => {
-    const empty = { data: { id: "base_0x3333333333333333333333333333333333333333", attributes: { address: "0x3333333333333333333333333333333333333333", reserve_in_usd: "0", volume_usd: { h24: "5000000" } } } };
-    const c = await practiceCapacity("base", "0x3333333333333333333333333333333333333333", deps({ "/pools/0x3333": () => json(empty) }));
+    const pool = "0x" + "3".repeat(40);
+    const c = await practiceCapacity("base", pool, deps({ "/trending_pools": () => listOf("base", { address: pool, reserve: "0", volume: "5000000" }), "/new_pools": () => listOf("base") }));
     expect(c.capacityUsd.value).toBeNull();
     expect(c.capacityUsd.reason).toMatch(/no liquidity/);
   });
 
-  it("an unknown pool costs one upstream call, not one per request", async () => {
+  it("made-up pool addresses cost no upstream call beyond the two cached lists", async () => {
     let calls = 0;
-    const d = { env: {}, now: () => 1_950_000_000_000, fetchImpl: (async () => ((calls += 1), json({ errors: [{ status: "404" }] }, 404))) as unknown as typeof fetch };
-    for (let i = 0; i < 3; i++) await practiceCapacity("eth", `0x${"d".repeat(40)}`, d);
-    expect(calls).toBe(1);
+    const d = { env: {}, now: () => 1_950_000_000_000, fetchImpl: (async () => ((calls += 1), listOf("eth"))) as unknown as typeof fetch };
+    for (let i = 0; i < 5; i++) await practiceCapacity("eth", `0x${String(i).padStart(40, "d")}`, d).catch(() => undefined);
+    expect(calls).toBe(2);
   });
 });

@@ -12,7 +12,7 @@
 ChartRunner existed before the hackathon. market-facts is a new, clearly separate feature, written from 1 December 2026 on:
 
 - `src/`: a pure data layer (no fetching, no environment). Every value is a `Fact`: `{ value | null, source, asOf, reason?, assumption? }`.
-- `lib/` and `app/api/`: the server side that calls CoinGecko, Hyperliquid and Phoenix, with a 60 s cache and an upstream budget.
+- `lib/` and `app/api/`: the server side that calls CoinGecko, Hyperliquid and Phoenix, with caches, an upstream budget, a daily cap on keyed calls and an emergency brake.
 - `app/page.tsx`: the demo page with the four views.
 
 Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind a feature switch. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
@@ -35,10 +35,12 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 | ③ All chains at once | `GET /onchain/pools/megafilter?networks=…&sort=h1_trending&reserve_in_usd_min=10000` | Pro |
 | ③ Second opinion | `GET /onchain/networks/{network}/tokens/{address}/info` | keyless / Demo |
 | ③ Top traders | `GET /onchain/networks/{network}/tokens/{address}/top_traders` | Pro |
-| ④ Practice capacity | `GET /onchain/networks/{network}/pools/{pool}` (reserve, 24 h volume) | keyless / Demo |
+| ④ Practice capacity | no extra call: reserve and 24 h volume of the pool as listed in ③ | – |
 
 - **Key handling:** the key is read on the server only and sent in the `x-cg-demo-api-key` or `x-cg-pro-api-key` header, never in a URL, a log line or the page (`src/coingecko/endpoint.ts`, test "the key travels in a header"). Without a key the on-chain calls go to the public GeckoTerminal API.
-- **Budget:** answers are cached 60 s per key with one request in flight; at most 25 upstream calls per minute per server instance (the Demo plan allows 30). Past that the view shows a dash with "upstream budget for this minute is used up" (HTTP 503), never an invented number. Answers can be up to about 3 minutes old (60 s server cache plus 60 s CDN cache and 60 s stale-while-revalidate); every value carries the source's own time where the source sends one.
+- **Only listed pools:** second opinion, top traders and practice capacity answer only for a pool that the radar lists at that moment (trending, new or the cross-chain list). Any other address is refused without an upstream call, so what a caller sends cannot drive up the number of keyed calls (`listedPool` in `lib/server.ts`).
+- **Budget:** funding answers are cached 60 s, radar lists 120 s, second opinion and top traders 15 min, each with one request in flight; at most 25 upstream calls per minute per server instance (the Demo plan allows 30). Past that the view shows a dash with "upstream budget for this minute is used up" (HTTP 503), never an invented number. Every value carries the source's own time where the source sends one.
+- **Daily cap and emergency brake:** each server instance makes at most 2,000 calls with the key per UTC day; past that it answers from the keyless public endpoints until the next day. `MARKET_FACTS_KEYLESS=1` switches the key path off at once (paid views then show their dash). Both are checked before every call; tests "daily keyed cap" and "emergency brake".
 - **Paid features without a paid key** (top traders, all chains) show a dash with "needs a paid CoinGecko plan".
 
 ## How Solana is used

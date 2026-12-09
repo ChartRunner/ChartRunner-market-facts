@@ -284,8 +284,9 @@ const TRI = (v: string) => (v === "yes" ? "yes" : v === "no" ? "no" : "unknown")
 
 function SecondOpinion({ pool }: { pool: PoolFacts }) {
   const token = pool.baseToken;
-  const facts = useJson<{ facts: TokenRiskFacts }>(token ? `/api/token?net=${pool.network}&address=${encodeURIComponent(token)}` : null);
-  const traders = useJson<{ traders: Fact<TopTrader[]> }>(token ? `/api/traders?net=${pool.network}&address=${encodeURIComponent(token)}` : null);
+  const at = `net=${pool.network}&pool=${encodeURIComponent(pool.address)}`;
+  const facts = useJson<{ facts: TokenRiskFacts }>(token ? `/api/token?${at}` : null);
+  const traders = useJson<{ traders: Fact<TopTrader[]> }>(token ? `/api/traders?${at}` : null);
   const cap = useJson<PracticeCapacity>(`/api/capacity?net=${pool.network}&pool=${encodeURIComponent(pool.address)}`);
   return (
     <section>

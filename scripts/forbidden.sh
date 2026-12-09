@@ -22,14 +22,14 @@ patterns=(
   'BEGIN [A-Z ]*PRIVATE KEY'             # private keys
   '\[ *([0-9]{1,3} *, *){63}[0-9]{1,3} *\]'  # Solana keypair as a JSON array of 64 bytes
 )
-self=':!scripts/forbidden.sh'
+self=(':!scripts/forbidden.sh' ':!scripts/forbidden-selftest.sh')
 fail=0
 mapfile -t revs < <(git rev-list --all) || exit 2
 if [ "${#revs[@]}" -eq 0 ]; then echo "no commits"; exit 0; fi
 for p in "${patterns[@]}"; do
   # Commits in chunks, so a long history never hits the argument limit. git grep: 0 = found, 1 = none, else error.
   for ((i = 0; i < ${#revs[@]}; i += 200)); do
-    out=$(git grep -n -i -a -E -e "$p" "${revs[@]:i:200}" -- . "$self" 2>&1); rc=$?
+    out=$(git grep -n -i -a -E -e "$p" "${revs[@]:i:200}" -- . "${self[@]}" 2>&1); rc=$?
     if [ "$rc" -eq 0 ]; then echo "forbidden pattern in files: $p"; echo "$out" | head -5; fail=1; break
     elif [ "$rc" -ne 1 ]; then echo "scan failed (git grep $rc): $out" | head -3; exit 2; fi
   done

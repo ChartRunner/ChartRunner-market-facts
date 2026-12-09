@@ -1,0 +1,50 @@
+[
+ {
+  "universe": [
+   {
+    "szDecimals": 5,
+    "name": "BTC",
+    "maxLeverage": 40,
+    "marginTableId": 56
+   },
+   {
+    "szDecimals": 2,
+    "name": "SOL",
+    "maxLeverage": 20,
+    "marginTableId": 54
+   }
+  ]
+ },
+ [
+  {
+   "funding": "0.0000125",
+   "openInterest": "48866.6850200001",
+   "prevDayPx": "52416.0",
+   "dayNtlVlm": "9757449179.2024383545",
+   "premium": "-0.0006679916",
+   "oraclePx": "48204.2",
+   "markPx": "48199.0",
+   "midPx": "48171.5",
+   "impactPxs": [
+    "48163.7",
+    "48172.0"
+   ],
+   "dayBaseVlm": "190033.7544900003"
+  },
+  {
+   "funding": "0.0000125",
+   "openInterest": "4464652.3999999957",
+   "prevDayPx": "67.414",
+   "dayNtlVlm": "335941742.975419879",
+   "premium": "-0.0019667295",
+   "oraclePx": "61.015",
+   "markPx": "60.985",
+   "midPx": "60.8945",
+   "impactPxs": [
+    "60.8856",
+    "60.895"
+   ],
+   "dayBaseVlm": "5057505.0100000016"
+  }
+ ]
+]

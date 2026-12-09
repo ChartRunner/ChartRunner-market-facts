@@ -1,0 +1,296 @@
+import "server-only";
+import {
+  type Fact,
+  type FundingRate,
+  type PoolFacts,
+  type TokenRiskFacts,
+  type TopTrader,
+  aprFact,
+  cgEndpoints,
+  fact,
+  fromPhoenixPctPerHour,
+  fundingRate,
+  hasProOnchain,
+  missing,
+  parseExchangeTickers,
+  parseMegafilter,
+  parsePools,
+  parseTokenInfo,
+  parseTopTraders,
+  perHour,
+  practiceCapacityUsd,
+} from "@/src";
+
+import { NETS, type Net } from "./nets";
+
+// Server side of the demo: the only place that talks to CoinGecko and Phoenix. Answers are held 60 s (one flight per
+// key, failures never cached). The key travels in a header only (src/coingecko/endpoint.ts) and never reaches the page.
+
+const TIMEOUT_MS = 6_000;
+const ADDRESS = /^(0x[0-9a-fA-F]{40}|0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const BASE = /^[A-Z0-9]{1,15}$/;
+export const PHOENIX_API = "https://perp-api.phoenix.trade";
+export const ATTRIBUTION = "Data by CoinGecko API";
+
+export type SourceKind = "not_found" | "rate_limited" | "not_configured" | "upstream" | "busy";
+
+export class SourceError extends Error {
+  constructor(
+    readonly kind: SourceKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SourceError";
+  }
+}
+
+export interface Deps {
+  env?: { COINGECKO_API_KEY?: string | undefined; COINGECKO_KEY_TYPE?: string | undefined };
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+}
+
+const envOf = (d: Deps) => d.env ?? { COINGECKO_API_KEY: process.env.COINGECKO_API_KEY, COINGECKO_KEY_TYPE: process.env.COINGECKO_KEY_TYPE };
+const fetchOf = (d: Deps) => d.fetchImpl ?? fetch;
+const nowOf = (d: Deps) => (d.now ?? Date.now)();
+
+/**
+ * Upstream budget per server instance: at most 25 CoinGecko calls a minute (the Demo plan allows 30). Past it the call
+ * is refused before it is made, and the page shows a dash with "busy" instead of a stale or made-up number.
+ */
+const BUDGET_PER_MIN = 25;
+let window = { start: 0, used: 0 };
+function admit(now: number): boolean {
+  if (now - window.start >= 60_000) window = { start: now, used: 0 };
+  if (window.used >= BUDGET_PER_MIN) return false;
+  window.used += 1;
+  return true;
+}
+
+async function getJson(deps: Deps, url: string, headers: Record<string, string>): Promise<unknown> {
+  if (!admit(nowOf(deps))) throw new SourceError("busy", "upstream budget for this minute is used up");
+  let res: Response;
+  try {
+    res = await fetchOf(deps)(url, { headers, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch {
+    throw new SourceError("upstream", "market data source unreachable");
+  }
+  if (res.status === 404) throw new SourceError("not_found", "not found at the data source");
+  if (res.status === 429) throw new SourceError("rate_limited", "market data source is rate limiting");
+  if (res.status === 401 || res.status === 403) throw new SourceError("not_configured", "market data source refused the request");
+  if (!res.ok) throw new SourceError("upstream", `market data source answered ${res.status}`);
+  return res.json().catch(() => {
+    throw new SourceError("upstream", "market data source sent an unreadable answer");
+  });
+}
+
+/** One flight per key and a short memory; a failure is never cached. */
+function memo<T>(ttlMs: number, max = 500) {
+  const cache = new Map<string, { at: number; v: T }>();
+  const flights = new Map<string, Promise<T>>();
+  return (key: string, now: number, load: () => Promise<T>): Promise<T> => {
+    const hit = cache.get(key);
+    if (hit && now - hit.at < ttlMs) return Promise.resolve(hit.v);
+    let f = flights.get(key);
+    if (!f) {
+      f = load()
+        .then((v) => {
+          if (cache.size >= max) cache.delete(cache.keys().next().value as string);
+          cache.set(key, { at: Date.now(), v });
+          return v;
+        })
+        .finally(() => flights.delete(key));
+      flights.set(key, f);
+    }
+    return f;
+  };
+}
+
+const onchainSource = (mode: string) => (mode === "keyless" ? "geckoterminal" : "coingecko");
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ① Funding across venues
+
+/**
+ * CoinGecko does not send the funding interval (S0, 04.12.2026). It is each venue's standard, measured in S0 against
+ * the venue's own API, and named on every row as an assumption. Hyperliquid and Phoenix pay hourly by protocol.
+ */
+export const FUNDING_VENUES = [
+  { id: "binance_futures", name: "Binance", intervalHours: 8, intervalSource: "Binance standard 8 h (S0, fundingInfo, 04.12.2026)" },
+  { id: "bybit", name: "Bybit", intervalHours: 8, intervalSource: "Bybit standard 8 h (S0, fundingIntervalHour, 04.12.2026)" },
+  { id: "okex_swap", name: "OKX", intervalHours: 8, intervalSource: "OKX standard 8 h (S0, fundingTime − prevFundingTime, 04.12.2026)" },
+  { id: "hyperliquid", name: "Hyperliquid", intervalHours: 1, intervalSource: "Hyperliquid pays every hour" },
+] as const;
+
+export interface FundingRow {
+  venue: string;
+  symbol: string | null;
+  rate: Fact<FundingRate>;
+  /** Fraction per hour. */
+  perHour: Fact<number>;
+  apr: Fact<number>;
+  openInterestUsd: Fact<number>;
+}
+
+export interface FundingAcross {
+  base: string;
+  rows: FundingRow[];
+  /** Highest minus lowest APR in percentage points. */
+  spreadPts: Fact<number>;
+  attribution: typeof ATTRIBUTION;
+}
+
+const exchangeMemo = memo<ReturnType<typeof parseExchangeTickers>>(60_000);
+const phoenixMemo = memo<Fact<FundingRate>>(60_000);
+
+function venueTickers(deps: Deps, id: string, name: string) {
+  const { api } = cgEndpoints(envOf(deps));
+  return exchangeMemo(id, nowOf(deps), async () =>
+    parseExchangeTickers(await getJson(deps, `${api.base}/derivatives/exchanges/${id}?include_tickers=unexpired`, api.headers), id, name),
+  );
+}
+
+/** Phoenix (Solana perps) with its own figure: percent per hour (S0). */
+function phoenixFunding(deps: Deps, base: string): Promise<Fact<FundingRate>> {
+  return phoenixMemo(base, nowOf(deps), async () => {
+    let res: Response;
+    try {
+      res = await fetchOf(deps)(`${PHOENIX_API}/v1/market/${encodeURIComponent(base)}/stats/latest`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      return missing("phoenix", "Phoenix unreachable");
+    }
+    if (res.status === 404) return missing("phoenix", "Phoenix lists no market for this asset");
+    if (!res.ok) return missing("phoenix", `Phoenix answered ${res.status}`);
+    const j = (await res.json().catch(() => null)) as { current_funding_rate?: unknown; timestamp_ms?: unknown } | null;
+    const pct = typeof j?.current_funding_rate === "number" ? j.current_funding_rate : null;
+    const ms = Number(j?.timestamp_ms);
+    return fromPhoenixPctPerHour(pct, Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null);
+  });
+}
+
+function rowOf(venue: string, symbol: string | null, rate: Fact<FundingRate>, oi: Fact<number>): FundingRow {
+  const ph: Fact<number> = rate.value === null ? missing(rate.source, rate.reason ?? "no rate", rate.asOf) : fact(perHour(rate.value), rate.source, rate.asOf, rate.assumption);
+  return { venue, symbol, rate, perHour: ph, apr: aprFact(rate), openInterestUsd: oi };
+}
+
+export async function fundingAcross(base: string, deps: Deps = {}): Promise<FundingAcross> {
+  const b = base.toUpperCase();
+  if (!BASE.test(b)) throw new SourceError("not_found", "invalid asset");
+  const rows = await Promise.all(
+    FUNDING_VENUES.map(async (v): Promise<FundingRow> => {
+      let tickers: ReturnType<typeof parseExchangeTickers>;
+      try {
+        tickers = await venueTickers(deps, v.id, v.name);
+      } catch (e) {
+        const why = e instanceof SourceError ? e.message : "CoinGecko did not answer";
+        return rowOf(v.name, null, missing("coingecko", why), missing("coingecko", why));
+      }
+      // The asset's perpetual with the most 24 h volume at that venue.
+      const mine = tickers.filter((t) => (t.indexId ?? "").toUpperCase() === b);
+      const pick = mine.sort((x, y) => (y.volume24hUsd.value ?? 0) - (x.volume24hUsd.value ?? 0))[0];
+      if (!pick) return rowOf(v.name, null, missing("coingecko", `${v.name} lists no ${b} perpetual on CoinGecko`), missing("coingecko", "no market"));
+      const interval = fact(v.intervalHours, "market-facts", null, v.intervalSource);
+      return rowOf(v.name, pick.symbol, fundingRate(pick, interval), pick.openInterestUsd);
+    }),
+  );
+  const phx = await phoenixFunding(deps, b);
+  rows.push(rowOf("Phoenix (Solana)", phx.value ? `${b}-PERP` : null, phx, missing("phoenix", "not part of this view")));
+  const aprs = rows.map((r) => r.apr.value).filter((v): v is number => v !== null);
+  const spreadPts =
+    aprs.length >= 2 ? fact(Math.max(...aprs) - Math.min(...aprs), "market-facts", null, `over ${aprs.length} venues`) : missing("market-facts", "fewer than two venues with a rate");
+  return { base: b, rows, spreadPts, attribution: ATTRIBUTION };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ③ Chain radar and token second opinion, ④ practice capacity
+
+const poolMemo = memo<PoolFacts[]>(60_000);
+export type PoolList = "trending" | "new";
+
+export function poolList(net: Net, list: PoolList, deps: Deps = {}): Promise<PoolFacts[]> {
+  if (!NETS.includes(net)) return Promise.reject(new SourceError("not_found", "invalid network"));
+  const { mode, onchain } = cgEndpoints(envOf(deps));
+  const path = list === "trending" ? `/networks/${net}/trending_pools?page=1` : `/networks/${net}/new_pools?page=1`;
+  return poolMemo(`${net}:${list}`, nowOf(deps), async () => parsePools(await getJson(deps, `${onchain.base}${path}`, onchain.headers), net, onchainSource(mode)));
+}
+
+const megaMemo = memo<PoolFacts[]>(60_000);
+
+/** All chains in one call (paid plan): pools sorted by 1 h activity with at least $10K liquidity. Null without a paid key. */
+export function megafilter(nets: readonly Net[], deps: Deps = {}): Promise<PoolFacts[] | null> {
+  const ep = cgEndpoints(envOf(deps));
+  if (!hasProOnchain(ep)) return Promise.resolve(null);
+  const ok = nets.filter((n) => NETS.includes(n));
+  const q = new URLSearchParams({ networks: ok.join(","), sort: "h1_trending", reserve_in_usd_min: "10000", page: "1" });
+  return megaMemo(ok.join(","), nowOf(deps), async () => parseMegafilter(await getJson(deps, `${ep.onchain.base}/pools/megafilter?${q}`, ep.onchain.headers)));
+}
+
+const tokenMemo = memo<TokenRiskFacts>(5 * 60_000);
+/** Tokens the source does not know, remembered 10 minutes: made-up addresses cost one call each, once. */
+const unknownKeys = new Map<string, number>();
+
+export async function tokenFacts(net: Net, address: string, deps: Deps = {}): Promise<TokenRiskFacts> {
+  if (!NETS.includes(net) || !ADDRESS.test(address)) throw new SourceError("not_found", "invalid token");
+  const key = `${net}:${address}`;
+  const seen = unknownKeys.get(key);
+  if (seen !== undefined && nowOf(deps) - seen < 10 * 60_000) throw new SourceError("not_found", "token not known to the data source");
+  const { mode, onchain } = cgEndpoints(envOf(deps));
+  return tokenMemo(key, nowOf(deps), async () => {
+    try {
+      return parseTokenInfo(await getJson(deps, `${onchain.base}/networks/${net}/tokens/${address}/info`, onchain.headers), onchainSource(mode));
+    } catch (e) {
+      if (e instanceof SourceError && e.kind === "not_found") {
+        if (unknownKeys.size > 5_000) unknownKeys.clear();
+        unknownKeys.set(key, nowOf(deps));
+      }
+      throw e;
+    }
+  });
+}
+
+const tradersMemo = memo<Fact<TopTrader[]>>(5 * 60_000);
+
+/** Top traders of a token (paid plan, beta: tokens created after 1 Sep 2023 only). */
+export async function topTraders(net: Net, address: string, deps: Deps = {}): Promise<Fact<TopTrader[]>> {
+  if (!NETS.includes(net) || !ADDRESS.test(address)) throw new SourceError("not_found", "invalid token");
+  const ep = cgEndpoints(envOf(deps));
+  if (!hasProOnchain(ep)) return missing("coingecko", "needs a paid CoinGecko plan");
+  return tradersMemo(`${net}:${address}`, nowOf(deps), async () => {
+    try {
+      return parseTopTraders(await getJson(deps, `${ep.onchain.base}/networks/${net}/tokens/${address}/top_traders?traders=10&sort=realized_pnl_usd_desc`, ep.onchain.headers));
+    } catch (e) {
+      if (e instanceof SourceError && e.kind === "not_found") return missing("coingecko", "CoinGecko lists top traders only for tokens created after 1 Sep 2023");
+      throw e;
+    }
+  });
+}
+
+const onePoolMemo = memo<PoolFacts | null>(60_000);
+
+export interface PracticeCapacity {
+  capacityUsd: Fact<number>;
+  liquidityUsd: Fact<number>;
+  volume24hUsd: Fact<number>;
+}
+
+/** Practice capacity of one pool: 1 % of liquidity, else 1 % of 24 h volume, else no fill (src/practice.ts). */
+export async function practiceCapacity(net: Net, pool: string, deps: Deps = {}): Promise<PracticeCapacity> {
+  if (!NETS.includes(net) || !ADDRESS.test(pool)) throw new SourceError("not_found", "invalid pool");
+  const { mode, onchain } = cgEndpoints(envOf(deps));
+  const p = await onePoolMemo(`${net}:${pool}`, nowOf(deps), async () => {
+    const j = (await getJson(deps, `${onchain.base}/networks/${net}/pools/${pool}`, onchain.headers)) as { data?: unknown };
+    return parsePools({ data: j?.data ? [j.data] : [] }, net, onchainSource(mode))[0] ?? null;
+  });
+  const liq = p?.liquidityUsd ?? missing(onchainSource(mode), "pool not found");
+  const vol = p?.volume24hUsd ?? missing(onchainSource(mode), "pool not found");
+  return { capacityUsd: practiceCapacityUsd({ liquidityUsd: liq, volume24hUsd: vol }), liquidityUsd: liq, volume24hUsd: vol };
+}
+
+export function cgMode(deps: Deps = {}): "keyless" | "demo" | "pro" {
+  return cgEndpoints(envOf(deps)).mode;
+}
+
+/** Test hook: reset the per-minute budget. */
+export function resetBudgetForTests(): void {
+  window = { start: 0, used: 0 };
+}

@@ -1,0 +1,30 @@
+{
+ "data": {
+  "id": "f752773e-c1b3-413d-9772-d1557104d8ba",
+  "type": "token_holders_snapshot",
+  "attributes": {
+   "token_holders_list": [
+    [
+     "2026-11-28T17:29:42.967Z",
+     1026582
+    ],
+    [
+     "2026-12-03T05:00:13.885Z",
+     1021318
+    ],
+    [
+     "2026-12-04T20:43:14.552Z",
+     1015162
+    ]
+   ]
+  }
+ },
+ "meta": {
+  "token": {
+   "name": "Bonk",
+   "symbol": "Bonk",
+   "coingecko_coin_id": "bonk",
+   "address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+  }
+ }
+}

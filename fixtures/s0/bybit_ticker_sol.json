@@ -1,0 +1,45 @@
+{
+ "retCode": 0,
+ "retMsg": "OK",
+ "result": {
+  "category": "linear",
+  "list": [
+   {
+    "symbol": "SOLUSDT",
+    "lastPrice": "60.870",
+    "indexPrice": "60.921",
+    "markPrice": "60.880",
+    "prevPrice24h": "67.330",
+    "price24hPcnt": "-0.095945",
+    "highPrice24h": "70.870",
+    "lowPrice24h": "60.810",
+    "prevPrice1h": "62.960",
+    "openInterest": "5931535.5",
+    "openInterestValue": "361111881.24",
+    "singleOpenInterest": "2965767.8",
+    "singleOpenInterestValue": "180555943.66",
+    "turnover24h": "960332875.9660",
+    "volume24h": "14494364.2000",
+    "fundingRate": "0.0001",
+    "nextFundingTime": "1796428800000",
+    "predictedDeliveryPrice": "",
+    "basisRate": "",
+    "deliveryFeeRate": "",
+    "deliveryTime": "0",
+    "ask1Size": "386.7",
+    "bid1Price": "60.860",
+    "ask1Price": "60.870",
+    "bid1Size": "399.2",
+    "basis": "",
+    "preOpenPrice": "",
+    "preQty": "",
+    "curPreListingPhase": "",
+    "fundingIntervalHour": "8",
+    "basisRateYear": "",
+    "fundingCap": "0.005"
+   }
+  ]
+ },
+ "retExtInfo": {},
+ "time": 1796415953357
+}

@@ -1,0 +1,21 @@
+[
+ {
+  "market": "Hyperliquid (Futures)",
+  "symbol": "SOL-USD",
+  "index_id": "SOL",
+  "coin_id": "solana",
+  "rwa_id": null,
+  "exchange_id": "hyperliquid",
+  "price": "62.46",
+  "price_percentage_change_24h": -7.61299852289513,
+  "contract_type": "perpetual",
+  "index": 61.3262,
+  "basis": -1.9502446199597085,
+  "spread": 0.01,
+  "funding_rate": 0.00125,
+  "open_interest": 137664289.47,
+  "volume_24h": 349034876.7690511,
+  "last_traded_at": 1796414161,
+  "expired_at": null
+ }
+]

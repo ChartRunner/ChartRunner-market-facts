@@ -1,0 +1,32 @@
+{
+  "name": "market-facts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Market facts from CoinGecko with source and time on every number: funding across venues, hold costs, chain radar, token second opinion, practice capacity.",
+  "license": "MIT",
+  "packageManager": "pnpm@11.24.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "scan": "bash scripts/forbidden.sh"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5",
+    "vitest": "5.0.3"
+  }
+}

@@ -1,0 +1,24 @@
+{
+ "marketId": 1,
+ "symbol": "SOL",
+ "points": [
+  {
+   "timestamp": 1796407200,
+   "fundingAmountPerUnit": "0.000800000000",
+   "markPrice": "63.950000000000",
+   "fundingRate": "0.125097732604"
+  },
+  {
+   "timestamp": 1796410800,
+   "fundingAmountPerUnit": "0.000800000000",
+   "markPrice": "62.470000000000",
+   "fundingRate": "0.128061469505"
+  },
+  {
+   "timestamp": 1796414400,
+   "fundingAmountPerUnit": "0.000800000000",
+   "markPrice": "62.140000000000",
+   "fundingRate": "0.128741551336"
+  }
+ ]
+}

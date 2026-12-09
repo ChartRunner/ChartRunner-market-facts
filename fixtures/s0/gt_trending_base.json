@@ -1,0 +1,200 @@
+{
+ "data": [
+  {
+   "id": "base_0x467a2d920ea2babe7fa125acc6c0278f4994475fa19b6f901f3ab887ae6bcec0",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.000955189314723111",
+    "base_token_price_native_currency": "0.000000614050430019783",
+    "quote_token_price_usd": "1538.94",
+    "quote_token_price_native_currency": "1.0",
+    "base_token_price_quote_token": "0.00000061405043",
+    "quote_token_price_base_token": "1628530.73804994",
+    "address": "0x467a2d920ea2babe7fa125acc6c0278f4994475fa19b6f901f3ab887ae6bcec0",
+    "name": "ANTS / ETH",
+    "pool_created_at": "2026-12-04T17:22:17Z",
+    "fdv_usd": "955189.3147",
+    "market_cap_usd": null,
+    "price_change_percentage": {
+     "m5": "1.084",
+     "m15": "-17.411",
+     "m30": "-29.891",
+     "h1": "-10.165",
+     "h6": "2984.345",
+     "h24": "2984.345"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 9,
+      "sells": 16,
+      "buyers": 9,
+      "sellers": 16,
+      "unique_traders": 25
+     },
+     "m15": {
+      "buys": 82,
+      "sells": 167,
+      "buyers": 56,
+      "sellers": 160,
+      "unique_traders": 209
+     },
+     "m30": {
+      "buys": 296,
+      "sells": 526,
+      "buyers": 181,
+      "sellers": 463,
+      "unique_traders": 585
+     },
+     "h1": {
+      "buys": 1008,
+      "sells": 1500,
+      "buyers": 582,
+      "sellers": 1060,
+      "unique_traders": 1309
+     },
+     "h6": {
+      "buys": 4751,
+      "sells": 5640,
+      "buyers": 2496,
+      "sellers": 2376,
+      "unique_traders": 2526
+     },
+     "h24": {
+      "buys": 4751,
+      "sells": 5640,
+      "buyers": 2496,
+      "sellers": 2376,
+      "unique_traders": 2526
+     }
+    },
+    "volume_usd": {
+     "m5": "9587.3225243245",
+     "m15": "91411.5474248687",
+     "m30": "314523.371665891",
+     "h1": "954790.813311801",
+     "h6": "2729744.66612477",
+     "h24": "2729744.66612477"
+    },
+    "reserve_in_usd": "74736.3127"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "base_0x25157582e96bc70344b92c402e29f5196e1c47d9",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "base_0x0000000000000000000000000000000000000000",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "uniswap-v4-base",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "base_0x2df380544b88adb3ad0a94100dcc45fd705aae2d",
+   "type": "pool",
+   "attributes": {
+    "base_token_price_usd": "0.0111769725024715",
+    "base_token_price_native_currency": "0.00000725318175211680285132965881383",
+    "quote_token_price_usd": "0.999725055984791",
+    "quote_token_price_native_currency": "0.000649619254801871",
+    "base_token_price_quote_token": "0.01116528135",
+    "quote_token_price_base_token": "89.5633498516",
+    "address": "0x2df380544b88adb3ad0a94100dcc45fd705aae2d",
+    "name": "xdp / USDC 0.01%",
+    "pool_created_at": "2026-09-28T12:52:05Z",
+    "fdv_usd": "111897686.218426",
+    "market_cap_usd": "11189768.63",
+    "price_change_percentage": {
+     "m5": "0.006",
+     "m15": "-1.002",
+     "m30": "-1.627",
+     "h1": "-1.883",
+     "h6": "-5.089",
+     "h24": "-3.97"
+    },
+    "transactions": {
+     "m5": {
+      "buys": 1,
+      "sells": 1,
+      "buyers": 1,
+      "sellers": 1,
+      "unique_traders": 2
+     },
+     "m15": {
+      "buys": 177,
+      "sells": 205,
+      "buyers": 88,
+      "sellers": 100,
+      "unique_traders": 149
+     },
+     "m30": {
+      "buys": 506,
+      "sells": 537,
+      "buyers": 174,
+      "sellers": 176,
+      "unique_traders": 242
+     },
+     "h1": {
+      "buys": 1130,
+      "sells": 1209,
+      "buyers": 233,
+      "sellers": 246,
+      "unique_traders": 315
+     },
+     "h6": {
+      "buys": 7782,
+      "sells": 7896,
+      "buyers": 555,
+      "sellers": 552,
+      "unique_traders": 751
+     },
+     "h24": {
+      "buys": 124188,
+      "sells": 125464,
+      "buyers": 2208,
+      "sellers": 2206,
+      "unique_traders": 2795
+     }
+    },
+    "volume_usd": {
+     "m5": "244.3210397959",
+     "m15": "32295.6076931834",
+     "m30": "85028.1441368233",
+     "h1": "188014.106968326",
+     "h6": "1204568.26648512",
+     "h24": "39444446.6995996"
+    },
+    "reserve_in_usd": "626773.5826"
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "base_0x07b3d902783c3c12b077508c3b5c00113d1291d0",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "base_0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "uniswap-v3-base",
+      "type": "dex"
+     }
+    }
+   }
+  }
+ ]
+}

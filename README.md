@@ -2,8 +2,8 @@
 
 **Market facts for traders, every number with its source and its time.** Funding across venues, the cost of holding a perp before you open it, a radar over 7 chains, a second opinion on a token and a practice limit that a thin pool cannot fake. Built on CoinGecko data for [ChartRunner](https://chartrunner.xyz), a gamified trading app on Solana.
 
-- **Live demo:** _link follows with the Vercel deployment_
-- **Video (≤ 3 min):** _link follows_
+- **Live demo (no login):** https://market-facts.vercel.app
+- **Video (≤ 3 min):** link added with the submission
 
 > Data by [CoinGecko API](https://www.coingecko.com/en/api). Nothing here trades, signs or moves money.
 
@@ -30,7 +30,7 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 
 | View | Endpoint | Plan |
 |---|---|---|
-| ① ② Funding, hold costs | `GET /derivatives/exchanges/{id}?include_tickers=unexpired` for `binance_futures`, `bybit`, `okex_swap`, `hyperliquid` | public / Demo |
+| ① ② Funding, hold costs | `GET /derivatives/exchanges/{id}?include_tickers=unexpired` for `binance_futures`, `bybit`, `okex_swap`, `hyperliquid` (Hyperliquid as cross-check of the venue's own API) | public / Demo |
 | ③ Chain radar | `GET /onchain/networks/{network}/trending_pools`, `/new_pools` | keyless (GeckoTerminal) / Demo |
 | ③ All chains at once | `GET /onchain/pools/megafilter?networks=…&sort=h1_trending&reserve_in_usd_min=10000` | Pro |
 | ③ Second opinion | `GET /onchain/networks/{network}/tokens/{address}/info` | keyless / Demo |
@@ -52,6 +52,7 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 
 - **Source and time on every number.** Hover any value for its source, the source's own timestamp and any assumption. `asOf` is never the fetch time.
 - **A dash rather than a number.** A missing value is `null` with a reason, shown as "—". No `|| 0`, no fallback that looks like a measurement (`src/fact.ts`).
+- **The venue's own number where CoinGecko disagrees.** On 9 Dec 2026 CoinGecko reported Hyperliquid's SOL funding as 0 while Hyperliquid's own API reported −0.00107 % per hour. Hyperliquid's row now shows the venue's figure and marks "≠ CG" with CoinGecko's value on hover; Phoenix likewise comes from Phoenix.
 - **Funding units are normalised and tested.** CoinGecko sends `funding_rate` in percent per venue interval and does not send the interval; Phoenix sends percent per hour. Both are converted to a fraction per hour (`src/funding.ts`). The 8 h interval of Binance, Bybit and OKX comes from each venue's own API (measured 4 Dec 2026) and is shown as an assumption (dotted underline).
 - **Tests against real answers.** `fixtures/s0/` holds shortened real responses from that measurement; the tests check the conversions against the venues' own figures.
 - **Disagreement is shown, not resolved.** Two sources for the same field are compared as `same`, `differs`, `only_one` or `none`; "unknown" never counts as agreement, and an "unknown" honeypot is shown as unknown, not as safe.
@@ -61,7 +62,13 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 
 ## Screenshots
 
-_Two to four screenshots of the live demo follow with the deployment._
+Live demo, 9 December 2026, 15:42 UTC (real data, Pro key).
+
+![Funding across venues and the cost of holding](docs/screenshots/1-funding-and-hold-costs.png)
+
+![Solana chain radar with second opinion, top traders and practice capacity](docs/screenshots/2-solana-radar-second-opinion.png)
+
+![Base chain radar: EVM token without mint/freeze data shows a dash](docs/screenshots/3-base-radar-practice-capacity.png)
 
 ## Setup
 

@@ -110,6 +110,7 @@ function FundingView({ base, setBase, load }: { base: string; setBase: (b: strin
                   </td>
                   <td>
                     <V f={r.perHour} show={(x) => `${(x * 100).toFixed(5)} %`} />
+                    {r.crossCheck && <Check c={r.crossCheck} />}
                   </td>
                   <td>
                     <V f={r.apr} show={(x) => pct(x)} tone={(x) => (x >= 0 ? "up" : "down")} />
@@ -123,12 +124,23 @@ function FundingView({ base, setBase, load }: { base: string; setBase: (b: strin
           </table>
           <p className="muted">
             Spread highest to lowest APR: <V f={load.data.spreadPts} show={(x) => `${x.toFixed(2)} pts`} />. Underlined values rest on an assumption
-            (hover for it): CoinGecko does not send the funding interval, so the venue&apos;s standard interval is used.
+            (hover for it): CoinGecko does not send the funding interval, so the venue&apos;s standard interval is used. Hyperliquid and Phoenix
+            show the venue&apos;s own figure; &quot;≠ CG&quot; marks where CoinGecko&apos;s figure for the same market differs.
           </p>
         </>
       )}
       <Attribution />
     </section>
+  );
+}
+
+function Check({ c }: { c: NonNullable<FundingAcross["rows"][number]["crossCheck"]> }) {
+  const cg = c.coingeckoPerHour.value === null ? `no value (${c.coingeckoPerHour.reason ?? "unknown"})` : `${(c.coingeckoPerHour.value * 100).toFixed(5)} % per hour`;
+  const label = c.status === "same" ? "= CG" : c.status === "differs" ? "≠ CG" : "CG —";
+  return (
+    <span className={`check ${c.status}`} title={`Venue's own figure shown. CoinGecko for the same market: ${cg}. Status: ${c.status}.`}>
+      {label}
+    </span>
   );
 }
 

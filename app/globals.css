@@ -49,3 +49,5 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 .attr { margin: 10px 0 0; font-size: 11px; }
 .attr a { color: var(--dim); }
 footer { margin-top: 24px; }
+.check { margin-left: 6px; font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); cursor: help; }
+.check.differs { color: var(--coin, #ffd23f); border-color: #5a4a10; }

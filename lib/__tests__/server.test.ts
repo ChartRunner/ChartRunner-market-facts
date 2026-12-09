@@ -108,3 +108,25 @@ describe("budget and key", () => {
     expect(seen[0]!.headers["x-cg-demo-api-key"]).toBe("test-key-123");
   });
 });
+
+describe("Hyperliquid: the venue's own figure, CoinGecko as the check", () => {
+  it("09.12.2026 case: CoinGecko 0, Hyperliquid -0.0000107 per hour -> the row shows Hyperliquid's rate and marks the difference", async () => {
+    const cg = { name: "Hyperliquid", tickers: [{ symbol: "SOL-USD", base: "SOL", contract_type: "perpetual", expired_at: null, funding_rate: 0, open_interest_usd: 130e6, last: 140, index: 140, converted_volume: { usd: 1e6 }, last_traded: 1765294560 }] };
+    const hl = [{ universe: [{ name: "BTC" }, { name: "SOL" }] }, [{ funding: "0.0000125" }, { funding: "-0.0000107017" }]];
+    const r = await fundingAcross(
+      "SOL",
+      deps({ "/derivatives/exchanges/hyperliquid": () => json(cg), "api.hyperliquid.xyz": () => json(hl), "/stats/latest": () => json({}, 404) }),
+    );
+    const row = r.rows.find((x) => x.venue === "Hyperliquid")!;
+    expect(row.rate.source).toBe("hyperliquid");
+    expect(row.perHour.value).toBeCloseTo(-0.0000107017, 12);
+    expect(row.rate.asOf).toBeNull();
+    expect(row.crossCheck?.status).toBe("differs");
+  });
+
+  it("Hyperliquid down: the CoinGecko row stays, without a cross-check", async () => {
+    const r = await fundingAcross("SOL", deps({ "/derivatives/exchanges/hyperliquid": () => json(fx("cg_derivatives_binance.json")), "api.hyperliquid.xyz": () => json({}, 500) }));
+    const row = r.rows.find((x) => x.venue === "Hyperliquid")!;
+    expect(row.crossCheck).toBeUndefined();
+  });
+});

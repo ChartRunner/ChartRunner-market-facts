@@ -5,10 +5,14 @@ import {
   type PoolFacts,
   type TokenRiskFacts,
   type TopTrader,
+  type Agreement,
   aprFact,
   cgEndpoints,
+  compareNumbers,
   fact,
   fromPhoenixPctPerHour,
+  fromVenueFraction,
+  num,
   fundingRate,
   hasProOnchain,
   missing,
@@ -30,6 +34,7 @@ const TIMEOUT_MS = 6_000;
 const ADDRESS = /^(0x[0-9a-fA-F]{40}|0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
 const BASE = /^[A-Z0-9]{1,15}$/;
 export const PHOENIX_API = "https://perp-api.phoenix.trade";
+export const HYPERLIQUID_API = "https://api.hyperliquid.xyz/info";
 export const ATTRIBUTION = "Data by CoinGecko API";
 
 export type SourceKind = "not_found" | "rate_limited" | "not_configured" | "upstream" | "busy";
@@ -130,6 +135,11 @@ export interface FundingRow {
   perHour: Fact<number>;
   apr: Fact<number>;
   openInterestUsd: Fact<number>;
+  /**
+   * Where the row's rate is the venue's own figure, CoinGecko's figure for the same market, per hour, and whether the two
+   * agree (within 5 %, or 0.00001 % per hour near zero). Shown next to the rate, never averaged.
+   */
+  crossCheck?: { coingeckoPerHour: Fact<number>; status: Agreement };
 }
 
 export interface FundingAcross {
@@ -168,6 +178,41 @@ function phoenixFunding(deps: Deps, base: string): Promise<Fact<FundingRate>> {
   });
 }
 
+const hlMemo = memo<Map<string, number | null>>(60_000);
+
+/**
+ * Hyperliquid's own figure: `funding` in metaAndAssetCtxs is a fraction per hour. Measured 09.12.2026: CoinGecko sent 0 for
+ * SOL while Hyperliquid's API sent −0.0000107 per hour, so the venue's own number is shown and CoinGecko's is the check.
+ * Hyperliquid sends no time with it: asOf stays null ("time unknown"), never the fetch time.
+ */
+async function hyperliquidFunding(deps: Deps, base: string): Promise<Fact<FundingRate>> {
+  let table: Map<string, number | null>;
+  try {
+    table = await hlMemo("all", nowOf(deps), async () => {
+      const res = await fetchOf(deps)(HYPERLIQUID_API, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) throw new SourceError("upstream", `Hyperliquid answered ${res.status}`);
+      const j = (await res.json()) as [{ universe?: { name?: unknown }[] }, { funding?: unknown }[]];
+      const names = j?.[0]?.universe ?? [];
+      const ctxs = Array.isArray(j?.[1]) ? j[1] : [];
+      const m = new Map<string, number | null>();
+      names.forEach((u, i) => {
+        if (typeof u?.name === "string") m.set(u.name.toUpperCase(), num(ctxs[i]?.funding));
+      });
+      return m;
+    });
+  } catch {
+    return missing("hyperliquid", "Hyperliquid did not answer");
+  }
+  if (!table.has(base)) return missing("hyperliquid", `Hyperliquid lists no ${base} perpetual`);
+  return fromVenueFraction("hyperliquid", table.get(base) ?? null, 1, null);
+}
+
 function rowOf(venue: string, symbol: string | null, rate: Fact<FundingRate>, oi: Fact<number>): FundingRow {
   const ph: Fact<number> = rate.value === null ? missing(rate.source, rate.reason ?? "no rate", rate.asOf) : fact(perHour(rate.value), rate.source, rate.asOf, rate.assumption);
   return { venue, symbol, rate, perHour: ph, apr: aprFact(rate), openInterestUsd: oi };
@@ -193,6 +238,14 @@ export async function fundingAcross(base: string, deps: Deps = {}): Promise<Fund
       return rowOf(v.name, pick.symbol, fundingRate(pick, interval), pick.openInterestUsd);
     }),
   );
+  const hlAt = rows.findIndex((r) => r.venue === "Hyperliquid");
+  const hlOwn = await hyperliquidFunding(deps, b);
+  if (hlAt >= 0 && hlOwn.value !== null) {
+    const cg = rows[hlAt]!;
+    const own = rowOf("Hyperliquid", cg.symbol ?? `${b}-USD`, hlOwn, cg.openInterestUsd);
+    own.crossCheck = { coingeckoPerHour: cg.perHour, status: compareNumbers(own.perHour, cg.perHour, 5, 1e-7).status };
+    rows[hlAt] = own;
+  }
   const phx = await phoenixFunding(deps, b);
   rows.push(rowOf("Phoenix (Solana)", phx.value ? `${b}-PERP` : null, phx, missing("phoenix", "not part of this view")));
   const aprs = rows.map((r) => r.apr.value).filter((v): v is number => v !== null);

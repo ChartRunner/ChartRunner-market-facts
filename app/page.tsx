@@ -154,7 +154,7 @@ function BeforeTrade({ load }: { load: Load<FundingAcross> }) {
     venue: r.venue,
     h8: holdingCashflowUsd(notional, side, r.rate.value!, 8),
     h24: holdingCashflowUsd(notional, side, r.rate.value!, 24),
-    assumption: r.rate.assumption,
+    why: `computed from the funding rate · ${title(r.rate)}`,
   }));
   const best = costs.length > 0 ? costs.reduce((a, b) => (b.h24 > a.h24 ? b : a)) : null;
   return (
@@ -188,10 +188,10 @@ function BeforeTrade({ load }: { load: Load<FundingAcross> }) {
               {costs.map((c) => (
                 <tr key={c.venue} className={best?.venue === c.venue ? "best" : ""}>
                   <td>{c.venue}</td>
-                  <td className={c.h8 >= 0 ? "up" : "down"} title={c.assumption ?? ""}>
+                  <td className={c.h8 >= 0 ? "up" : "down"} title={c.why}>
                     {c.h8 >= 0 ? "+" : "−"}${Math.abs(c.h8).toFixed(2)}
                   </td>
-                  <td className={c.h24 >= 0 ? "up" : "down"} title={c.assumption ?? ""}>
+                  <td className={c.h24 >= 0 ? "up" : "down"} title={c.why}>
                     {c.h24 >= 0 ? "+" : "−"}${Math.abs(c.h24).toFixed(2)}
                   </td>
                 </tr>
@@ -361,7 +361,7 @@ function SecondOpinion({ pool }: { pool: PoolFacts }) {
           </dd>
         </dl>
       )}
-      <p className="muted">Practice fills up to 1 % of pool liquidity, else 1 % of 24 h volume, else not at all, so a thin pool cannot fake a big win.</p>
+      <p className="muted">Practice fills up to 1 % of pool liquidity; a pool that holds nothing gets no fill, so a thin pool cannot fake a big win.</p>
       <Attribution />
     </section>
   );

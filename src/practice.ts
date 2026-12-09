@@ -15,7 +15,10 @@ export interface PracticeBasis {
 /** Largest opening order in USD a practice fill may take, with the figure it rests on. */
 export function practiceCapacityUsd(b: PracticeBasis): Fact<number> {
   const liq = b.liquidityUsd;
-  if (liq.value !== null && liq.value > 0) return fact(liq.value * PRACTICE_SHARE, liq.source, liq.asOf, "1 % of pool liquidity");
+  // A pool that is known but holds nothing gets no fill: its volume (possibly wash trades) never stands in for liquidity.
+  if (liq.value !== null) {
+    return liq.value > 0 ? fact(liq.value * PRACTICE_SHARE, liq.source, liq.asOf, "1 % of pool liquidity") : missing(liq.source, "pool holds no liquidity: no practice fill", liq.asOf);
+  }
   const vol = b.volume24hUsd;
   if (vol.value !== null && vol.value > 0) return fact(vol.value * PRACTICE_SHARE, vol.source, vol.asOf, "1 % of 24 h traded value (no pool)");
   return missing(liq.source, "no pool liquidity and no 24 h volume known: no practice fill", liq.asOf);

@@ -124,9 +124,32 @@ describe("Hyperliquid: the venue's own figure, CoinGecko as the check", () => {
     expect(row.crossCheck?.status).toBe("differs");
   });
 
-  it("Hyperliquid down: the CoinGecko row stays, without a cross-check", async () => {
-    const r = await fundingAcross("SOL", deps({ "/derivatives/exchanges/hyperliquid": () => json(fx("cg_derivatives_binance.json")), "api.hyperliquid.xyz": () => json({}, 500) }));
+  it("Hyperliquid down: a dash with the reason, never CoinGecko's figure in its place", async () => {
+    const cg = { name: "Hyperliquid", tickers: [{ symbol: "SOL-USD", base: "SOL", contract_type: "perpetual", expired_at: null, funding_rate: 0, open_interest_usd: 130e6, last: 140, index: 140, converted_volume: { usd: 1e6 }, last_traded: 1765294560 }] };
+    const r = await fundingAcross("SOL", deps({ "/derivatives/exchanges/hyperliquid": () => json(cg), "api.hyperliquid.xyz": () => json({}, 500) }));
     const row = r.rows.find((x) => x.venue === "Hyperliquid")!;
-    expect(row.crossCheck).toBeUndefined();
+    expect(row.perHour.value).toBeNull();
+    expect(row.perHour.reason).toMatch(/Hyperliquid/);
+    expect(row.crossCheck?.status).toBe("only_one");
+  });
+});
+
+describe("review of 09.12.2026", () => {
+  it("funding only for SOL, BTC, ETH: other perpetuals settle every 4 h or 1 h at the same venues (FARTCOIN: Binance 4 h)", async () => {
+    await expect(fundingAcross("FARTCOIN", deps({}))).rejects.toThrow(/SOL, BTC, ETH/);
+  });
+
+  it("a pool that holds nothing gets no practice fill, whatever its volume", async () => {
+    const empty = { data: { id: "base_0x3333333333333333333333333333333333333333", attributes: { address: "0x3333333333333333333333333333333333333333", reserve_in_usd: "0", volume_usd: { h24: "5000000" } } } };
+    const c = await practiceCapacity("base", "0x3333333333333333333333333333333333333333", deps({ "/pools/0x3333": () => json(empty) }));
+    expect(c.capacityUsd.value).toBeNull();
+    expect(c.capacityUsd.reason).toMatch(/no liquidity/);
+  });
+
+  it("an unknown pool costs one upstream call, not one per request", async () => {
+    let calls = 0;
+    const d = { env: {}, now: () => 1_950_000_000_000, fetchImpl: (async () => ((calls += 1), json({ errors: [{ status: "404" }] }, 404))) as unknown as typeof fetch };
+    for (let i = 0; i < 3; i++) await practiceCapacity("eth", `0x${"d".repeat(40)}`, d);
+    expect(calls).toBe(1);
   });
 });

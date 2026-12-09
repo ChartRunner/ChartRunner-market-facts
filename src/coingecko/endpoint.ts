@@ -34,6 +34,8 @@ export function cgEndpoints(env: CgEnv): CgEndpoints {
       onchain: { base: "https://api.geckoterminal.com/api/v2", headers: { accept: "application/json;version=20230302" } },
     };
   }
+  // A key with spaces, line breaks or other control characters would make fetch throw an error that quotes it.
+  if (!/^[\x21-\x7E]+$/.test(key)) throw new CgConfigError("COINGECKO_API_KEY contains characters a header cannot carry");
   const type = env.COINGECKO_KEY_TYPE?.trim();
   if (type === "pro") {
     const headers = { accept: "application/json", "x-cg-pro-api-key": key };

@@ -12,7 +12,7 @@
 ChartRunner existed before the hackathon. market-facts is a new, clearly separate feature, written from 1 December 2026 on:
 
 - `src/`: a pure data layer (no fetching, no environment). Every value is a `Fact`: `{ value | null, source, asOf, reason?, assumption? }`.
-- `lib/` and `app/api/`: the server side that calls CoinGecko and Phoenix, with a 60 s cache and an upstream budget.
+- `lib/` and `app/api/`: the server side that calls CoinGecko, Hyperliquid and Phoenix, with a 60 s cache and an upstream budget.
 - `app/page.tsx`: the demo page with the four views.
 
 Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind a feature switch. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
@@ -30,7 +30,7 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 
 | View | Endpoint | Plan |
 |---|---|---|
-| ① ② Funding, hold costs | `GET /derivatives/exchanges/{id}?include_tickers=unexpired` for `binance_futures`, `bybit`, `okex_swap`, `hyperliquid` (Hyperliquid as cross-check of the venue's own API) | public / Demo |
+| ① ② Funding, hold costs (SOL, BTC, ETH) | `GET /derivatives/exchanges/{id}?include_tickers=unexpired` for `binance_futures`, `bybit`, `okex_swap`, `hyperliquid` (Hyperliquid as cross-check of the venue's own API) | public / Demo |
 | ③ Chain radar | `GET /onchain/networks/{network}/trending_pools`, `/new_pools` | keyless (GeckoTerminal) / Demo |
 | ③ All chains at once | `GET /onchain/pools/megafilter?networks=…&sort=h1_trending&reserve_in_usd_min=10000` | Pro |
 | ③ Second opinion | `GET /onchain/networks/{network}/tokens/{address}/info` | keyless / Demo |
@@ -38,27 +38,27 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 | ④ Practice capacity | `GET /onchain/networks/{network}/pools/{pool}` (reserve, 24 h volume) | keyless / Demo |
 
 - **Key handling:** the key is read on the server only and sent in the `x-cg-demo-api-key` or `x-cg-pro-api-key` header, never in a URL, a log line or the page (`src/coingecko/endpoint.ts`, test "the key travels in a header"). Without a key the on-chain calls go to the public GeckoTerminal API.
-- **Budget:** answers are cached 60 s per key with one request in flight; at most 25 upstream calls per minute per server instance (the Demo plan allows 30). Past that the view shows a dash marked "busy", never an old or invented number.
+- **Budget:** answers are cached 60 s per key with one request in flight; at most 25 upstream calls per minute per server instance (the Demo plan allows 30). Past that the view shows a dash with "upstream budget for this minute is used up" (HTTP 503), never an invented number. Answers can be up to about 3 minutes old (60 s server cache plus 60 s CDN cache and 60 s stale-while-revalidate); every value carries the source's own time where the source sends one.
 - **Paid features without a paid key** (top traders, all chains) show a dash with "needs a paid CoinGecko plan".
 
 ## How Solana is used
 
 - **Solana is the default chain** of the radar. Pool reserve and 24 h volume of Solana pools from CoinGecko's on-chain data set the practice capacity in ④.
 - **Phoenix**, a perpetuals exchange on Solana, is the reference venue for funding: its public `stats/latest` rate (percent per hour) is compared with the rates of the centralised venues from CoinGecko in ① and ②.
-- **Token second opinion on Solana mints**: mint authority, freeze authority and top-10 share are SPL-token facts read from CoinGecko's on-chain data. In ChartRunner they are held against ChartRunner's own on-chain radar for the same mint.
+- **Token second opinion on Solana mints**: mint authority, freeze authority and top-10 share are SPL-token facts read from CoinGecko's on-chain data. Inside ChartRunner (private app) they are also held against ChartRunner's own on-chain radar; that comparison is not part of this repository.
 - No transaction is built or signed by this feature. ChartRunner's real-money trading is switched off; everything runs as practice.
 
 ## Are the numbers right, and is the risk handled?
 
 - **Source and time on every number.** Hover any value for its source, the source's own timestamp and any assumption. `asOf` is never the fetch time.
 - **A dash rather than a number.** A missing value is `null` with a reason, shown as "—". No `|| 0`, no fallback that looks like a measurement (`src/fact.ts`).
-- **The venue's own number where CoinGecko disagrees.** On 9 Dec 2026 CoinGecko reported Hyperliquid's SOL funding as 0 while Hyperliquid's own API reported −0.00107 % per hour. Hyperliquid's row now shows the venue's figure and marks "≠ CG" with CoinGecko's value on hover; Phoenix likewise comes from Phoenix.
-- **Funding units are normalised and tested.** CoinGecko sends `funding_rate` in percent per venue interval and does not send the interval; Phoenix sends percent per hour. Both are converted to a fraction per hour (`src/funding.ts`). The 8 h interval of Binance, Bybit and OKX comes from each venue's own API (measured 4 Dec 2026) and is shown as an assumption (dotted underline).
+- **The venue's own number where CoinGecko disagrees.** On 9 Dec 2026 CoinGecko reported Hyperliquid's SOL funding as 0 while Hyperliquid's own API reported −0.00107 % per hour. Hyperliquid's row now shows the venue's figure and marks "≠ CG" with CoinGecko's value on hover; if Hyperliquid does not answer, the row is a dash, not CoinGecko's figure. Phoenix likewise comes from Phoenix.
+- **Funding units are normalised and tested.** CoinGecko sends `funding_rate` in percent per venue interval and does not send the interval; Phoenix sends percent per hour. Both are converted to a fraction per hour (`src/funding.ts`). The 8 h interval of Binance, Bybit and OKX comes from each venue's own API (measured 4 Dec 2026 for SOL, BTC and ETH) and is shown as an assumption (dotted underline). Other perpetuals at the same venues settle every 4 h or 1 h, so the funding view refuses them instead of showing a rate in the wrong unit. CoinGecko rounds `funding_rate` to 0.001 %, so the last digits shown are CoinGecko's rounding, not more precision.
 - **Tests against real answers.** `fixtures/s0/` holds shortened real responses from that measurement; the tests check the conversions against the venues' own figures.
 - **Disagreement is shown, not resolved.** Two sources for the same field are compared as `same`, `differs`, `only_one` or `none`; "unknown" never counts as agreement, and an "unknown" honeypot is shown as unknown, not as safe.
-- **Practice cannot be gamed by thin pools.** A practice order fills up to 1 % of pool liquidity, else 1 % of 24 h volume, else not at all (`src/practice.ts`).
+- **Practice cannot be gamed by thin pools.** A practice order fills up to 1 % of pool liquidity; a pool that holds nothing gets no fill, whatever its volume. Only a market without any pool falls back to 1 % of 24 h volume (`src/practice.ts`).
 - **Perpetuals carry leverage and liquidation risk.** The hold-cost view says so and places no order.
-- **No leaked keys.** Every push runs gitleaks over the whole history and a forbidden list (`scripts/forbidden.sh`).
+- **No leaked keys.** Every push to `main` and every pull request runs gitleaks over the whole history and a forbidden list over files and commit messages (`scripts/forbidden.sh`, with a self-test that proves it fails on known bad content). A key that a header cannot carry is refused at start, so no error message can quote it.
 
 ## Screenshots
 

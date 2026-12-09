@@ -32,7 +32,7 @@ export function fromCoinGeckoPct(
   if (interval.value === null) return missing("coingecko", `funding interval unknown (${interval.reason ?? "no source"})`, asOf);
   const r = rate(pct / 100, interval.value);
   if (!r) return missing("coingecko", "funding rate or interval not usable", asOf);
-  return fact(r, "coingecko", asOf, `interval ${interval.value} h from ${interval.source}`);
+  return fact(r, "coingecko", asOf, interval.assumption ?? `interval ${interval.value} h from ${interval.source}`);
 }
 
 /** A venue's own raw rate (fraction per interval) with the interval the same venue states. */

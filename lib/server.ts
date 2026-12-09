@@ -32,7 +32,11 @@ import { NETS, type Net } from "./nets";
 
 const TIMEOUT_MS = 6_000;
 const ADDRESS = /^(0x[0-9a-fA-F]{40}|0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
-const BASE = /^[A-Z0-9]{1,15}$/;
+/**
+ * Assets of the funding view. The 8 h interval of Binance, Bybit and OKX is measured for these three only (S0, 04.12.2026);
+ * other perpetuals at the same venues settle every 4 h or 1 h, so they are refused rather than shown with a wrong unit.
+ */
+export const FUNDING_ASSETS = ["SOL", "BTC", "ETH"] as const;
 export const PHOENIX_API = "https://perp-api.phoenix.trade";
 export const HYPERLIQUID_API = "https://api.hyperliquid.xyz/info";
 export const ATTRIBUTION = "Data by CoinGecko API";
@@ -101,7 +105,7 @@ function memo<T>(ttlMs: number, max = 500) {
       f = load()
         .then((v) => {
           if (cache.size >= max) cache.delete(cache.keys().next().value as string);
-          cache.set(key, { at: Date.now(), v });
+          cache.set(key, { at: now, v });
           return v;
         })
         .finally(() => flights.delete(key));
@@ -220,7 +224,7 @@ function rowOf(venue: string, symbol: string | null, rate: Fact<FundingRate>, oi
 
 export async function fundingAcross(base: string, deps: Deps = {}): Promise<FundingAcross> {
   const b = base.toUpperCase();
-  if (!BASE.test(b)) throw new SourceError("not_found", "invalid asset");
+  if (!(FUNDING_ASSETS as readonly string[]).includes(b)) throw new SourceError("not_found", `funding is shown for ${FUNDING_ASSETS.join(", ")} only`);
   const rows = await Promise.all(
     FUNDING_VENUES.map(async (v): Promise<FundingRow> => {
       let tickers: ReturnType<typeof parseExchangeTickers>;
@@ -240,7 +244,9 @@ export async function fundingAcross(base: string, deps: Deps = {}): Promise<Fund
   );
   const hlAt = rows.findIndex((r) => r.venue === "Hyperliquid");
   const hlOwn = await hyperliquidFunding(deps, b);
-  if (hlAt >= 0 && hlOwn.value !== null) {
+  if (hlAt >= 0) {
+    // Hyperliquid's own figure or a dash: CoinGecko's figure for this venue read 0 on 09.12.2026 while the venue paid
+    // −0.00107 %/h, so it is shown only as the check, never in place of the venue's number.
     const cg = rows[hlAt]!;
     const own = rowOf("Hyperliquid", cg.symbol ?? `${b}-USD`, hlOwn, cg.openInterestUsd);
     own.crossCheck = { coingeckoPerHour: cg.perHour, status: compareNumbers(own.perHour, cg.perHour, 5, 1e-7).status };
@@ -331,8 +337,14 @@ export async function practiceCapacity(net: Net, pool: string, deps: Deps = {}):
   if (!NETS.includes(net) || !ADDRESS.test(pool)) throw new SourceError("not_found", "invalid pool");
   const { mode, onchain } = cgEndpoints(envOf(deps));
   const p = await onePoolMemo(`${net}:${pool}`, nowOf(deps), async () => {
-    const j = (await getJson(deps, `${onchain.base}/networks/${net}/pools/${pool}`, onchain.headers)) as { data?: unknown };
-    return parsePools({ data: j?.data ? [j.data] : [] }, net, onchainSource(mode))[0] ?? null;
+    try {
+      const j = (await getJson(deps, `${onchain.base}/networks/${net}/pools/${pool}`, onchain.headers)) as { data?: unknown };
+      return parsePools({ data: j?.data ? [j.data] : [] }, net, onchainSource(mode))[0] ?? null;
+    } catch (e) {
+      // An unknown pool is remembered like an empty answer (60 s): a made-up address costs one call, not one per request.
+      if (e instanceof SourceError && e.kind === "not_found") return null;
+      throw e;
+    }
   });
   const liq = p?.liquidityUsd ?? missing(onchainSource(mode), "pool not found");
   const vol = p?.volume24hUsd ?? missing(onchainSource(mode), "pool not found");

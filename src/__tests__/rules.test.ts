@@ -119,3 +119,12 @@ describe("endpoints", () => {
     expect(() => cgEndpoints({ COINGECKO_API_KEY: "CG-x" })).toThrow(CgConfigError);
   });
 });
+
+describe("key hygiene (review 09.12.2026)", () => {
+  it("a key with a line break is a configuration error, so fetch never gets to quote it in an error", async () => {
+    const { cgEndpoints, CgConfigError } = await import("../coingecko/endpoint");
+    expect(() => cgEndpoints({ COINGECKO_API_KEY: "AAA\nBBB", COINGECKO_KEY_TYPE: "pro" })).toThrow(CgConfigError);
+    expect(() => cgEndpoints({ COINGECKO_API_KEY: "AAA BBB", COINGECKO_KEY_TYPE: "demo" })).toThrow(CgConfigError);
+    expect(cgEndpoints({ COINGECKO_API_KEY: " CG-abc123 \n", COINGECKO_KEY_TYPE: "pro" }).mode).toBe("pro");
+  });
+});

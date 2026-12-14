@@ -72,6 +72,37 @@ Live demo, 9 December 2026, 15:42 UTC (real data, Pro key), taken before the rev
 
 ![Base chain radar: EVM token without mint/freeze data shows a dash](docs/screenshots/3-base-radar-practice-capacity.png)
 
+## Inside ChartRunner
+
+The views in ChartRunner's production app (app.chartrunner.xyz), taken on 14 December 2026 between 20:09 and
+20:16 UTC as a guest without login, build `V0.1.0+9a9f513d` (shown in the footer). All values are live from that
+moment. Token names on the radar are whatever was launching or trading then, not picks; one token picture that showed
+a person's face is pixelated.
+
+**① Funding across venues** (Terminal → Funding): one market, every venue's rate per hour and per year, and the spread
+between the highest and the lowest.
+
+![ChartRunner Terminal: Funding · all venues · SOL](docs/inside-chartrunner/a-funding-across-venues.jpg)
+
+**② Before the trade** (order ticket, practice mode, default values, no order sent): what holding the position for
+8 h and 24 h costs at today's rate, and where it is cheapest.
+
+![ChartRunner order ticket: Before the trade · Funding](docs/inside-chartrunner/d-before-the-trade.jpg)
+
+**③ Chain radar** (Radar → chain menu): Solana plus Robinhood Chain, HyperEVM, Base, BNB Chain, Arbitrum and
+Ethereum. Outside Solana the board shows new, trending and the hour's most active pools, with practice instead of buy.
+
+![ChartRunner Radar: chain menu with 7 chains](docs/inside-chartrunner/b1-radar-chain-menu.jpg)
+
+![ChartRunner Radar on Base: New pools, Trending, Most active](docs/inside-chartrunner/b2-radar-base-board.jpg)
+
+**③ Second opinion and top traders** (Radar → token → Safety): ChartRunner's own reading next to CoinGecko's, a dash
+where a source sends nothing, and the top traders by realised PnL.
+
+![ChartRunner token page: Second opinion · CoinGecko and Top traders](docs/inside-chartrunner/c-second-opinion-top-traders.jpg)
+
+④ Practice capacity is not pictured here; see the demo screenshots above.
+
 ## Setup
 
 ```bash

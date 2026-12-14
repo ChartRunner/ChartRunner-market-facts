@@ -20,6 +20,6 @@ export function practiceCapacityUsd(b: PracticeBasis): Fact<number> {
     return liq.value > 0 ? fact(liq.value * PRACTICE_SHARE, liq.source, liq.asOf, "1 % of pool liquidity") : missing(liq.source, "pool holds no liquidity: no practice fill", liq.asOf);
   }
   const vol = b.volume24hUsd;
-  if (vol.value !== null && vol.value > 0) return fact(vol.value * PRACTICE_SHARE, vol.source, vol.asOf, "1 % of 24 h traded value (no pool)");
+  if (vol.value !== null && vol.value > 0) return fact(vol.value * PRACTICE_SHARE, vol.source, vol.asOf, "1 % of 24 h traded value (pool liquidity not known)");
   return missing(liq.source, "no pool liquidity and no 24 h volume known: no practice fill", liq.asOf);
 }

@@ -1,6 +1,6 @@
 # market-facts
 
-**Market facts for traders, every number with its source and its time.** Funding across venues, the cost of holding a perp before you open it, a radar over 7 chains, a second opinion on a token and a practice limit that a thin pool cannot fake. Built on CoinGecko data for [ChartRunner](https://chartrunner.xyz), a gamified trading app on Solana.
+**Market facts for traders, every number with its source and its time.** Four views: funding across venues, the cost of holding a perp before you open it, a radar over 7 chains with a second opinion on each pool's token, and a practice limit that a thin pool cannot fake. Built on CoinGecko data for [ChartRunner](https://chartrunner.xyz), a gamified trading app on Solana.
 
 - **Live demo (no login):** https://market-facts.vercel.app
 - **Video (≤ 3 min):** link added with the submission
@@ -28,14 +28,14 @@ Inside ChartRunner the same package drives the market picker, the radar chain me
 
 ## How Coingecko API is used
 
-| View | Endpoint | Plan |
+| View | Endpoint (as called in `lib/server.ts`) | Plan |
 |---|---|---|
 | ① ② Funding, hold costs (SOL, BTC, ETH) | `GET /derivatives/exchanges/{id}?include_tickers=unexpired` for `binance_futures`, `bybit`, `okex_swap`, `hyperliquid` (Hyperliquid as cross-check of the venue's own API) | public / Demo |
-| ③ Chain radar | `GET /onchain/networks/{network}/trending_pools`, `/new_pools` | keyless (GeckoTerminal) / Demo |
-| ③ All chains at once | `GET /onchain/pools/megafilter?networks=…&sort=h1_trending&reserve_in_usd_min=10000` | Pro |
+| ③ Chain radar | `GET /onchain/networks/{network}/trending_pools?page=1`, `/new_pools?page=1` | keyless (GeckoTerminal) / Demo |
+| ③ All chains at once | `GET /onchain/pools/megafilter?networks=…&sort=h1_trending&reserve_in_usd_min=10000&page=1` | Pro |
 | ③ Second opinion | `GET /onchain/networks/{network}/tokens/{address}/info` | keyless / Demo |
-| ③ Top traders | `GET /onchain/networks/{network}/tokens/{address}/top_traders` | Pro |
-| ④ Practice capacity | no extra call: reserve and 24 h volume of the pool as listed in ③ | – |
+| ③ Top traders | `GET /onchain/networks/{network}/tokens/{address}/top_traders?traders=10&sort=realized_pnl_usd_desc` | Pro |
+| ④ Practice capacity | no extra call: reserve and 24 h volume of the pool as listed in ③ (`listedPool` in `lib/server.ts`) | – |
 
 - **Key handling:** the key is read on the server only and sent in the `x-cg-demo-api-key` or `x-cg-pro-api-key` header, never in a URL, a log line or the page (`src/coingecko/endpoint.ts`, test "the key travels in a header"). Without a key the on-chain calls go to the public GeckoTerminal API.
 - **Only listed pools:** second opinion, top traders and practice capacity answer only for a pool that the radar lists at that moment (trending, new or the cross-chain list). Any other address is refused without a call for that address (only the radar lists are fetched: the chain's trending and new pools, plus the cross-chain list with a Pro key, cached 120 s), so what a caller sends cannot drive up the number of keyed calls (`listedPool` in `lib/server.ts`).

@@ -2,6 +2,8 @@
 
 **Market facts for traders, every number with its source and its time.** Four views: funding across venues, the cost of holding a perp before you open it, a radar over 7 chains with a second opinion on each pool's token, and a practice limit that a thin pool cannot fake. Built on CoinGecko data for [ChartRunner](https://chartrunner.xyz), a gamified trading app on Solana.
 
+Built for the Superteam × CoinGecko **Long Tail** hackathon, track _Trading_.
+
 - **Live demo (no login):** https://market-facts.vercel.app
 - **Video (≤ 3 min):** link added with the submission
 

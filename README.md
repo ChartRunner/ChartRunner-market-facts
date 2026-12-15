@@ -17,7 +17,7 @@ ChartRunner existed before the hackathon. market-facts is a new, clearly separat
 - `lib/` and `app/api/`: the server side that calls CoinGecko, Hyperliquid and Phoenix, with caches, an upstream budget, a daily cap on keyed calls and an emergency brake.
 - `app/page.tsx`: the demo page with the four views.
 
-Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind the feature switch `market_facts`, which is on in ChartRunner's production (app.chartrunner.xyz) since 9 December 2026. The OKX and Bybit chips in the market picker followed with ChartRunner's release of 14 December 2026 and are live too. Not live yet: a chain choice with spot DEX chips in the market picker (the top pools per chain from CoinGecko's `/onchain/networks/{network}/pools`, grouped by the four most common DEXes) was merged into ChartRunner's development branch on 15 December 2026 and goes live with its next release. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
+Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind the feature switch `market_facts`, which is on in ChartRunner's production (app.chartrunner.xyz) since 9 December 2026. The OKX and Bybit chips in the market picker followed with ChartRunner's release of 14 December 2026 and are live too. Since ChartRunner's release of 15 December 2026 the picker's Spot tab also has a chain choice with DEX chips (the top pools per chain from CoinGecko's `/onchain/networks/{network}/pools`, grouped by the most common DEXes, one chart per pool). That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
 
 ## The four views
 
@@ -113,6 +113,12 @@ Bybit's public market data, not from CoinGecko.
 ![ChartRunner market picker: Markets, Phoenix, Binance, OKX, Bybit, Hyperliquid, Movers](docs/inside-chartrunner/okx-bybit-picker.jpg)
 
 ![ChartRunner Terminal: SOL-PERP on OKX with its candles](docs/inside-chartrunner/okx-bybit-okx.jpg)
+
+**Spot DEX chips** (market picker → Spot): pick a chain, then a DEX; the list shows that chain's top pools by 24 h
+volume, each with its own chart. Production build `V0.1.0+104fda5c`, 15 December 2026, 09:06 UTC, HyperEVM with
+the chips Project, Nest, Ramses, HyperSwap and Movers.
+
+![ChartRunner market picker, Spot: HyperEVM with DEX chips and its top pools](docs/inside-chartrunner/dex-chips-hype.jpg)
 
 ## Setup
 

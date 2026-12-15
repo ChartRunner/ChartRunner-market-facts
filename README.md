@@ -5,7 +5,7 @@
 Built for the Superteam × CoinGecko **Long Tail** hackathon, track _Trading_.
 
 - **Live demo (no login):** https://market-facts.vercel.app
-- **Video (≤ 3 min):** link added with the submission
+- **Video (≤ 3 min):** https://www.youtube.com/watch?v=P5IVj0hUx6s
 
 > Data by [CoinGecko API](https://www.coingecko.com/en/api). Nothing here trades, signs or moves money.
 

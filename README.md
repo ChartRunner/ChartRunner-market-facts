@@ -15,7 +15,7 @@ ChartRunner existed before the hackathon. market-facts is a new, clearly separat
 - `lib/` and `app/api/`: the server side that calls CoinGecko, Hyperliquid and Phoenix, with caches, an upstream budget, a daily cap on keyed calls and an emergency brake.
 - `app/page.tsx`: the demo page with the four views.
 
-Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind the feature switch `market_facts`, which is on in ChartRunner's production (app.chartrunner.xyz) since 9 December 2026. Newer parts, such as OKX and Bybit chips in the market picker (merged 14 December 2026), are on ChartRunner's development branch and go live with its next release. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
+Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind the feature switch `market_facts`, which is on in ChartRunner's production (app.chartrunner.xyz) since 9 December 2026. The OKX and Bybit chips in the market picker followed with ChartRunner's release of 14 December 2026 and are live too. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
 
 ## The four views
 
@@ -102,6 +102,15 @@ where a source sends nothing, and the top traders by realised PnL.
 ![ChartRunner token page: Second opinion · CoinGecko and Top traders](docs/inside-chartrunner/c-second-opinion-top-traders.jpg)
 
 ④ Practice capacity is not pictured here; see the demo screenshots above.
+
+**Market picker with OKX and Bybit** (Terminal → market picker): the perps tab lists Phoenix, Binance, OKX, Bybit and
+Hyperliquid side by side; an OKX or Bybit market opens with its own candles. Production build `V0.1.0+b857f17b`,
+taken on 14 December 2026 at about 22:27 UTC as a guest. Prices and candles for these two chips come from OKX's and
+Bybit's public market data, not from CoinGecko.
+
+![ChartRunner market picker: Markets, Phoenix, Binance, OKX, Bybit, Hyperliquid, Movers](docs/inside-chartrunner/okx-bybit-picker.jpg)
+
+![ChartRunner Terminal: SOL-PERP on OKX with its candles](docs/inside-chartrunner/okx-bybit-okx.jpg)
 
 ## Setup
 

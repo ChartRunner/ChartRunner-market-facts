@@ -15,7 +15,7 @@ ChartRunner existed before the hackathon. market-facts is a new, clearly separat
 - `lib/` and `app/api/`: the server side that calls CoinGecko, Hyperliquid and Phoenix, with caches, an upstream budget, a daily cap on keyed calls and an emergency brake.
 - `app/page.tsx`: the demo page with the four views.
 
-Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind the feature switch `market_facts`, which is on in ChartRunner's production (app.chartrunner.xyz) since 9 December 2026. The OKX and Bybit chips in the market picker followed with ChartRunner's release of 14 December 2026 and are live too. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
+Inside ChartRunner the same package drives the market picker, the radar chain menu, the funding tab and the order ticket behind the feature switch `market_facts`, which is on in ChartRunner's production (app.chartrunner.xyz) since 9 December 2026. The OKX and Bybit chips in the market picker followed with ChartRunner's release of 14 December 2026 and are live too. Not live yet: a chain choice with spot DEX chips in the market picker (the top pools per chain from CoinGecko's `/onchain/networks/{network}/pools`, grouped by the four most common DEXes) was merged into ChartRunner's development branch on 15 December 2026 and goes live with its next release. That integration lives in ChartRunner's private app repository; this repository holds the feature itself and a stand-alone demo.
 
 ## The four views
 
